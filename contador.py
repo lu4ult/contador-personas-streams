@@ -87,7 +87,8 @@ IGNORAR = {
 
 # Cámaras que no se analizan
 EXCLUIR = {
-    "B4-A3-82-5F-13-84",  # Administracion
+    "B4-A3-82-5F-13-84",    # Administracion
+    "A8-55-6A-00-79-3D",    #3S
 }
 
 # Carpeta de salida según la PC
