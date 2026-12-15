@@ -1,13 +1,13 @@
 """
 Cuenta personas por cámara usando el HLS que ya genera main.js (sin tocar RTSP).
 
-Cada INTERVAL_S segundos, por cada cámara de list.json:
+Cada INTERVAL_S segundos (INTERVAL_REPOSO_S si no hay nadie), por cada cámara de list.json:
   1. baja stream.m3u8 (HD) y el último segmento .ts completo
   2. toma su primer frame (keyframe)
   3. corre YOLO (solo clase "person") y cuenta las detecciones
 
 Salidas en OUT_DIR:
-    counts.json      {"ts": ..., "counts": {mac: cantidad (mediana)}, "lastCeroPeople": {mac: fecha en que pasó a 0}}
+    counts.json      {"ts": ..., "intervalo": segundos hasta el próximo análisis, "counts": {mac: cantidad (mediana)}, "lastCeroPeople": {mac: fecha en que pasó a 0}}
     frames/<mac>.jpg último frame con las cajas dibujadas
 
 Uso:
@@ -63,6 +63,7 @@ BASE_URL = URLS.get(PC, "https://camaras.cimbrapp.work")  # PC desconocida -> ac
 # CONFIG
 # ============================================================
 INTERVAL_S = 30
+INTERVAL_REPOSO_S = 300  # cuando todas las cámaras vienen en 0 (ej. de madrugada)
 MIN_SLEEP_S = 5          # descanso mínimo entre ciclos aunque la inferencia tarde más de INTERVAL_S
 # BATCH = 4                # cuántas cámaras se procesan juntas en cada predict (evita picos de VRAM/RAM)
 CONF = 0.35              # umbral de confianza (original en 0.4)
@@ -231,6 +232,8 @@ def main():
             frames = list(ex.map(grab_frame, cams))
         ok = [(c, f) for c, f in zip(cams, frames) if f is not None]
 
+        intervalo = INTERVAL_S
+        total = 0  # personas detectadas en este ciclo (crudo, sin mediana)
         if ok:
             # Inferencia en tandas chicas para no disparar el uso de VRAM/RAM
             results = []
@@ -249,6 +252,7 @@ def main():
 
                 boxes = [b for b in res.boxes if not ignorada(b, cam["mac"], w, h)]
                 historial[cam["mac"]].append(len(boxes))
+                total += len(boxes)
                 n = statistics.median_low(historial[cam["mac"]])
 
                 prev = counts.get(cam["mac"])
@@ -263,13 +267,19 @@ def main():
                     cv2.putText(img, "ignorado", (p1[0], max(p1[1] - 6, 12)), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 0, 255), 1, cv2.LINE_AA)
                 guardar_frame(img, f"{OUT_DIR}/frames/{cam['mac']}.jpg")
 
+            # Reposo si la mediana de todas las cámaras es 0 (tolera un falso positivo aislado)
+            # y en este ciclo no hubo detecciones (para despertar con la primera).
+            if total == 0 and all(len(historial[c["mac"]]) == VENTANA and statistics.median_low(historial[c["mac"]]) == 0 for c, _ in ok):
+                intervalo = INTERVAL_REPOSO_S
+
             tmp = f"{OUT_DIR}/counts.json.tmp"
             with open(tmp, "w", encoding="utf-8") as f:
-                json.dump({"ts": now, "counts": counts, "lastCeroPeople": last_cero}, f, ensure_ascii=False, indent=2)
+                json.dump({"ts": now, "intervalo": intervalo, "counts": counts, "lastCeroPeople": last_cero}, f, ensure_ascii=False, indent=2)
             replace_con_reintentos(tmp, f"{OUT_DIR}/counts.json")
 
-        print(f"{len(ok)}/{len(cams)} cámaras OK en {time.time() - t0:.1f}s")
-        time.sleep(max(MIN_SLEEP_S, INTERVAL_S - (time.time() - t0)))
+        print(f"Período entre análisis: {intervalo}s")
+        print(f"{len(ok)}/{len(cams)} cámaras OK en {time.time() - t0:.1f}s ({total})")
+        time.sleep(max(MIN_SLEEP_S, intervalo - (time.time() - t0)))
 
 
 if __name__ == "__main__":
