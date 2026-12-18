@@ -81,7 +81,7 @@ else:
 # Zonas a ignorar por cámara, en fracciones del frame (x1, y1, x2, y2) entre 0 y 1
 IGNORAR = {
     # Patio, por espantapájaros
-    # "04-EE-CD-66-FF-2B": [(0.59, 0.08, 0.66, 0.28)],
+    "04-EE-CD-66-FF-2B": [(0.74, 0.10, 0.79, 0.18)],
     # Administración, cuadro Fede
     "B4-A3-82-5F-13-84": [(0.09, 0.71, 0.17, 0.92)]
 }
@@ -246,9 +246,9 @@ def main():
                 h, w = frame.shape[:2]
 
                 # TEMPORAL: imprime las coordenadas de cada detección para calibrar IGNORAR
-                # for b in res.boxes:
-                #     x1, y1, x2, y2 = b.xyxy[0].tolist()
-                #     print(f"[{cam['name']}] {cam['mac']} conf={float(b.conf[0]):.2f} -> ({x1/w:.2f}, {y1/h:.2f}, {x2/w:.2f}, {y2/h:.2f})")
+                for b in res.boxes:
+                    x1, y1, x2, y2 = b.xyxy[0].tolist()
+                    print(f"[{cam['name']}] {cam['mac']} conf={float(b.conf[0]):.2f} -> ({x1/w:.2f}, {y1/h:.2f}, {x2/w:.2f}, {y2/h:.2f})")
 
                 boxes = [b for b in res.boxes if not ignorada(b, cam["mac"], w, h)]
                 historial[cam["mac"]].append(len(boxes))
